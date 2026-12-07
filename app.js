@@ -90,7 +90,8 @@ $("general-link").onclick=async()=>{
  const link=location.origin+location.pathname+"?portal="+encodeURIComponent(data.link_key);
  try{await navigator.clipboard.writeText(link);message("general-link-message","Link geral copiado! Envie este endereço para todas as empresas.");alert("Link geral copiado!\n\n"+link);}catch{prompt("Copie o link geral:",link);}
 };
-\nasync function loadPublicQuote(){
+
+async function loadPublicQuote(){
  const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"public-get",quote_id:publicQuoteId})});
  const data=await r.json();
  if(!r.ok){$("public-quote-title").textContent="Cotação indisponível";message("entry-message",data.error,true);$("start-supplier").disabled=true;return;}
