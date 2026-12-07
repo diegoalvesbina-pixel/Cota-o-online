@@ -13,6 +13,8 @@ function show(id){["loading","auth-view","admin-view","supplier-entry","supplier
 function message(id,text,error=false){$(id).textContent=text;$(id).classList.toggle("error",error);}
 const money = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 async function init(){
+ if(batchToken){show("batch-view");await loadBatch();return;}
+ if(portalKey){show("batch-entry");await loadBatchPortal();return;}
  if(supplierToken){show("supplier-view");await loadSupplier();return;}
  if(publicQuoteId){show("supplier-entry");await loadPublicQuote();return;}
  const {data:{session}}=await db.auth.getSession();currentUser=session?.user||null;
