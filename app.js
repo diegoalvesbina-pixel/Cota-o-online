@@ -4,14 +4,17 @@ const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 let currentUser = null;
-let supplierToken = new URLSearchParams(location.search).get("fornecedor");
+const params = new URLSearchParams(location.search);
+let supplierToken = params.get("fornecedor");
+let publicQuoteId = params.get("cotacao");
 let supplierData = null;
 const edgeUrl = SUPABASE_URL + "/functions/v1/supplier-portal";
-function show(id){["loading","auth-view","admin-view","supplier-view"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+function show(id){["loading","auth-view","admin-view","supplier-entry","supplier-view"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
 function message(id,text,error=false){$(id).textContent=text;$(id).classList.toggle("error",error);}
 const money = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 async function init(){
  if(supplierToken){show("supplier-view");await loadSupplier();return;}
+ if(publicQuoteId){show("supplier-entry");await loadPublicQuote();return;}
  const {data:{session}}=await db.auth.getSession();currentUser=session?.user||null;
  show(currentUser?"admin-view":"auth-view");if(currentUser)loadQuotes();
  db.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;show(currentUser?"admin-view":"auth-view");if(currentUser)loadQuotes();});
@@ -25,29 +28,51 @@ async function loadQuotes(){
  if(error){$("quotes-list").innerHTML='<div class="panel">Não foi possível carregar suas cotações.</div>';return;}
  if(!quotes?.length){$("quotes-list").innerHTML='<div class="panel empty">Você ainda não criou nenhuma cotação.</div>';return;}
  $("quotes-list").innerHTML="";
- for(const q of quotes){const card=document.createElement("article");card.className="quote-card";card.innerHTML='<div class="quote-head"><div><h2></h2><div class="meta"></div></div><span class="status-pill"></span></div><div class="actions"><button class="outline small add-product">+ Produto</button><button class="outline small add-supplier">+ Fornecedor</button><button class="outline small toggle-status"></button><button class="outline small print">Imprimir comparação</button></div><div class="subpanel products"><h3>Produtos</h3><div class="empty">Carregando...</div></div><div class="subpanel suppliers"><h3>Fornecedores e links</h3><div class="empty">Carregando...</div></div><div class="subpanel comparison"><h3>Comparação de preços</h3><div class="empty">Sem preços enviados ainda.</div></div>';
+ for(const q of quotes){const card=document.createElement("article");card.className="quote-card";card.innerHTML='<div class="quote-head"><div><h2></h2><div class="meta"></div></div><span class="status-pill"></span></div><div class="actions"><button class="outline small add-product">+ Produto</button><button class="outline small share-quote">Link único da cotação</button><button class="outline small toggle-status"></button><button class="outline small print">Imprimir comparação</button></div><div class="subpanel products"><h3>Produtos</h3><div class="empty">Carregando...</div></div><div class="subpanel suppliers"><h3>Fornecedores e links</h3><div class="empty">Carregando...</div></div><div class="subpanel comparison"><h3>Comparação de preços</h3><div class="empty">Sem preços enviados ainda.</div></div>';
  card.querySelector("h2").textContent=q.title;card.querySelector(".meta").textContent=q.deadline?"Prazo: "+new Date(q.deadline).toLocaleString("pt-BR"):"Sem prazo definido";card.querySelector(".status-pill").textContent=q.status==="open"?"Recebendo preços":q.status==="closed"?"Encerrada":"Rascunho";
  card.querySelector(".toggle-status").textContent=q.status==="open"?"Encerrar":"Abrir para fornecedores";
  card.querySelector(".toggle-status").onclick=()=>changeStatus(q);
  card.querySelector(".add-product").onclick=()=>addProduct(q,card);
- card.querySelector(".add-supplier").onclick=()=>addSupplier(q,card);
+ card.querySelector(".share-quote").onclick=()=>shareQuote(q);
  card.querySelector(".print").onclick=()=>window.print();
  $("quotes-list").appendChild(card);await loadQuoteDetails(q,card);
  }
 }
 async function changeStatus(q){const status=q.status==="open"?"closed":"open";const {error}=await db.from("quotes").update({status}).eq("id",q.id);if(error)alert(error.message);else loadQuotes();}
 async function addProduct(q,card){const name=prompt("Nome do produto ou material:");if(!name?.trim())return;const unit=prompt("Unidade (un, kg, litro, caixa...):","un")||"un";const quantity=prompt("Quantidade necessária:","1");if(!quantity||Number(quantity)<=0)return;const {error}=await db.from("quote_products").insert({quote_id:q.id,name:name.trim(),unit:unit.trim(),quantity:Number(quantity)});if(error)alert(error.message);else loadQuoteDetails(q,card);}
-async function addSupplier(q,card){const name=prompt("Nome da loja ou fornecedor:");if(!name?.trim())return;const email=prompt("E-mail (opcional):")||null;const {data,error}=await db.from("quote_suppliers").insert({quote_id:q.id,name:name.trim(),email}).select().single();if(error)return alert(error.message);const {data:{session}}=await db.auth.getSession();const response=await fetch(edgeUrl,{method:"POST",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"create-link",supplier_id:data.id})});const result=await response.json();if(!response.ok)return alert(result.error||"Fornecedor cadastrado, mas não foi possível gerar o link.");const link=location.origin+location.pathname+"?fornecedor="+result.token;await navigator.clipboard?.writeText(link);alert("Fornecedor cadastrado! Link de acesso:\n\n"+link+"\n\nO link foi copiado se seu navegador permitir.");loadQuoteDetails(q,card);}
+async function shareQuote(q){
+ const link=location.origin+location.pathname+"?cotacao="+q.id;
+ try{await navigator.clipboard.writeText(link);alert("Link único copiado!\n\nEnvie este mesmo link para todas as empresas:\n\n"+link);}
+ catch{prompt("Copie e envie este link para todas as empresas:",link);}
+}
 async function loadQuoteDetails(q,card){
  const [{data:products},{data:suppliers},{data:prices}]=await Promise.all([db.from("quote_products").select("*").eq("quote_id",q.id).order("sort_order"),db.from("quote_suppliers").select("*").eq("quote_id",q.id).order("created_at"),db.from("quote_prices").select("*, quote_products!inner(name,unit,quantity)").eq("quote_products.quote_id",q.id)]);
  const pbox=card.querySelector(".products");pbox.innerHTML="<h3>Produtos</h3>"+(products?.length?products.map(p=>'<div class="supplier-row"><span>'+esc(p.name)+' <span class="meta">('+esc(p.quantity)+' '+esc(p.unit)+')</span></span><button class="text-button small del-product" data-id="'+p.id+'">Excluir</button></div>').join(""):'<div class="empty">Adicione os produtos desta cotação.</div>');
  pbox.querySelectorAll(".del-product").forEach(b=>b.onclick=async()=>{if(confirm("Excluir este produto?")){await db.from("quote_products").delete().eq("id",b.dataset.id);loadQuoteDetails(q,card);}});
- const sbox=card.querySelector(".suppliers");sbox.innerHTML="<h3>Fornecedores e links</h3>"+(suppliers?.length?suppliers.map(s=>'<div class="supplier-row"><span>'+esc(s.name)+' · '+(s.status==="responded"?"<b>Respondeu</b>":"Aguardando")+'</span><button class="outline small relink" data-id="'+s.id+'">Gerar link</button></div>').join(""):'<div class="empty">Adicione os fornecedores que participarão.</div>');
- sbox.querySelectorAll(".relink").forEach(b=>b.onclick=async()=>{const {data:{session}}=await db.auth.getSession();const r=await fetch(edgeUrl,{method:"POST",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"create-link",supplier_id:b.dataset.id})});const v=await r.json();if(!r.ok)return alert(v.error);const link=location.origin+location.pathname+"?fornecedor="+v.token;await navigator.clipboard?.writeText(link);alert("Novo link gerado:\n"+link);});
+ const sbox=card.querySelector(".suppliers");sbox.innerHTML="<h3>Empresas participantes</h3>"+(suppliers?.length?suppliers.map(s=>'<div class="supplier-row"><span>'+esc(s.name)+' · '+(s.status==="responded"?"<b>Respondeu</b>":"Aguardando")+"</span></div>").join(""):'<div class="empty">Nenhuma empresa respondeu ainda. Compartilhe o link único da cotação.</div>');
  const cbox=card.querySelector(".comparison");if(!prices?.length){cbox.innerHTML="<h3>Comparação de preços</h3><div class=empty>Nenhum preço recebido até agora.</div>";return;}
  const supplierMap=Object.fromEntries((suppliers||[]).map(s=>[s.id,s.name]));const rows=prices.map(p=>({name:p.quote_products.name,unit:p.quote_products.unit,price:Number(p.unit_price),supplier:supplierMap[p.supplier_id]}));const byProduct={};rows.forEach(r=>(byProduct[r.name]??=[]).push(r));cbox.innerHTML="<h3>Comparação de preços</h3>"+Object.entries(byProduct).map(([name,arr])=>{arr.sort((a,b)=>a.price-b.price);return '<div class="supplier-row"><span>'+esc(name)+'<br><span class="meta">'+arr.map(x=>esc(x.supplier)+": "+money(x.price)).join(" · ")+'</span></span><b class=best>'+money(arr[0].price)+'</b></div>';}).join("");
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function loadPublicQuote(){
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"public-get",quote_id:publicQuoteId})});
+ const data=await r.json();
+ if(!r.ok){$("public-quote-title").textContent="Cotação indisponível";message("entry-message",data.error,true);$("start-supplier").disabled=true;return;}
+ $("public-quote-title").textContent=data.quote;
+ $("public-quote-subtitle").textContent=data.deadline?"Prazo para resposta: "+new Date(data.deadline).toLocaleString("pt-BR"):"Preencha o nome da sua empresa para continuar.";
+ $("public-product-count").textContent=data.products.length+" produto(s) para cotar.";
+ if(!data.products.length){message("entry-message","Esta cotação ainda não possui produtos.",true);$("start-supplier").disabled=true;}
+}
+$("supplier-entry-form").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const name=$("company-name").value.trim();
+ if(name.length<2)return message("entry-message","Informe o nome da empresa.",true);
+ $("start-supplier").disabled=true;message("entry-message","Preparando sua cotação...");
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"start",quote_id:publicQuoteId,company_name:name})});
+ const data=await r.json();$("start-supplier").disabled=false;
+ if(!r.ok)return message("entry-message",data.error,true);
+ supplierToken=data.token;publicQuoteId=null;show("supplier-view");await loadSupplier();
+});
 async function loadSupplier(){
  const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"get",token:supplierToken})});const data=await r.json();if(!r.ok){$("supplier-title").textContent="Link indisponível";message("supplier-message",data.error,true);return;}
  supplierData=data;$("supplier-title").textContent=data.quote;$("supplier-subtitle").textContent=data.deadline?"Prazo: "+new Date(data.deadline).toLocaleString("pt-BR"):"Cotação aberta";$("supplier-name").textContent=data.supplier;
