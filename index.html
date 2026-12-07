@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#155e45"><title>Cotação Online</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="top"><div class="brand"><span class="brand-mark">CO</span><div><strong>Cotação Online</strong><small>Compras mais organizadas</small></div></div><span id="top-status" class="status-pill">Sistema online</span></header>
+  <main class="wrap">
+    <section id="loading" class="panel center"><div class="spinner"></div><p>Carregando sistema...</p></section>
+    <section id="auth-view" class="panel auth hidden">
+      <div class="eyebrow">PAINEL ADMINISTRATIVO</div><h1>Bem-vindo!</h1><p class="muted">Entre para criar cotações e acompanhar os preços dos fornecedores.</p>
+      <form id="auth-form"><label>E-mail<input id="email" type="email" autocomplete="email" required placeholder="seuemail@exemplo.com"></label><label>Senha<input id="password" type="password" autocomplete="current-password" minlength="6" required placeholder="Mínimo de 6 caracteres"></label><button class="primary full" id="auth-submit">Entrar</button></form>
+      <button class="text-button" id="signup">Criar minha conta</button><p id="auth-message" class="message"></p>
+    </section>
+    <section id="admin-view" class="hidden">
+      <div class="welcome"><div><div class="eyebrow">ÁREA ADMINISTRATIVA</div><h1>Suas cotações</h1><p class="muted">Crie uma cotação e envie um link para cada fornecedor.</p></div><button class="outline" id="logout">Sair</button></div>
+      <section class="panel"><h2>Nova cotação</h2><form id="quote-form" class="inline-form"><label>Nome da cotação<input id="quote-title" required placeholder="Ex.: Compra de insumos"></label><label>Prazo para resposta<input id="quote-deadline" type="datetime-local"></label><button class="primary">Criar cotação</button></form><p id="quote-message" class="message"></p></section>
+      <div id="quotes-list" class="stack"></div>
+    </section>
+    <section id="supplier-view" class="hidden">
+      <div class="eyebrow">RESPOSTA DO FORNECEDOR</div><h1 id="supplier-title">Cotação</h1><p class="muted" id="supplier-subtitle"></p>
+      <section class="panel"><div class="supplier-heading"><div><h2 id="supplier-name"></h2><p class="muted">Preencha os preços unitários dos produtos.</p></div><span class="status-pill">Resposta privada</span></div><div id="supplier-products" class="stack"></div><button id="send-prices" class="primary full">Enviar minha cotação</button><p id="supplier-message" class="message"></p></section>
+    </section>
+    <footer>Um jeito simples de comparar cotações.</footer>
+  </main>
+  <script src="app.js"></script>
+</body></html>
