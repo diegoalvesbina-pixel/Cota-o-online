@@ -16,13 +16,19 @@
       <button class="text-button" id="signup">Criar minha conta</button><p id="auth-message" class="message"></p>
     </section>
     <section id="admin-view" class="hidden">
-      <div class="welcome"><div><div class="eyebrow">ÁREA ADMINISTRATIVA</div><h1>Suas cotações</h1><p class="muted">Crie uma cotação e envie um link para cada fornecedor.</p></div><button class="outline" id="logout">Sair</button></div>
+      <div class="welcome"><div><div class="eyebrow">ÁREA ADMINISTRATIVA</div><h1>Suas cotações</h1><p class="muted">Crie uma cotação e compartilhe um único link com todas as empresas.</p></div><button class="outline" id="logout">Sair</button></div>
       <section class="panel"><h2>Nova cotação</h2><form id="quote-form" class="inline-form"><label>Nome da cotação<input id="quote-title" required placeholder="Ex.: Compra de insumos"></label><label>Prazo para resposta<input id="quote-deadline" type="datetime-local"></label><button class="primary">Criar cotação</button></form><p id="quote-message" class="message"></p></section>
       <div id="quotes-list" class="stack"></div>
     </section>
+    <section id="supplier-entry" class="panel auth hidden">
+      <div class="eyebrow">PARTICIPAR DA COTAÇÃO</div><h1 id="public-quote-title">Cotação</h1><p class="muted" id="public-quote-subtitle">Informe os dados da sua empresa para preencher os preços.</p>
+      <p class="meta" id="public-product-count"></p>
+      <form id="supplier-entry-form"><label>Nome da empresa<input id="company-name" required minlength="2" maxlength="120" autocomplete="organization" placeholder="Digite o nome da sua empresa"></label><button id="start-supplier" class="primary full">Continuar para os preços</button></form>
+      <p id="entry-message" class="message"></p>
+    </section>
     <section id="supplier-view" class="hidden">
       <div class="eyebrow">RESPOSTA DO FORNECEDOR</div><h1 id="supplier-title">Cotação</h1><p class="muted" id="supplier-subtitle"></p>
-      <section class="panel"><div class="supplier-heading"><div><h2 id="supplier-name"></h2><p class="muted">Preencha os preços unitários dos produtos.</p></div><span class="status-pill">Resposta privada</span></div><div id="supplier-products" class="stack"></div><button id="send-prices" class="primary full">Enviar minha cotação</button><p id="supplier-message" class="message"></p></section>
+      <section class="panel"><div class="supplier-heading"><div><h2 id="supplier-name"></h2><p class="muted">Preencha os preços unitários dos produtos. Confira o nome da empresa antes de enviar.</p></div><span class="status-pill">Resposta privada</span></div><div id="supplier-products" class="stack"></div><button id="send-prices" class="primary full">Enviar minha cotação</button><p id="supplier-message" class="message"></p></section>
     </section>
     <footer>Um jeito simples de comparar cotações.</footer>
   </main>
