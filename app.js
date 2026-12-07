@@ -5,11 +5,11 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 let currentUser = null;
 const params = new URLSearchParams(location.search);
-let supplierToken = params.get("fornecedor");
+let supplierToken = params.get("fornecedor");\nlet portalKey = params.get("portal");\nlet batchToken = params.get("lote");
 let publicQuoteId = params.get("cotacao");
 let supplierData = null;
 const edgeUrl = SUPABASE_URL + "/functions/v1/supplier-portal";
-function show(id){["loading","auth-view","admin-view","supplier-entry","supplier-view"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+function show(id){["loading","auth-view","admin-view","supplier-entry","supplier-view","batch-entry","batch-view"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
 function message(id,text,error=false){$(id).textContent=text;$(id).classList.toggle("error",error);}
 const money = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 async function init(){
@@ -54,7 +54,39 @@ async function loadQuoteDetails(q,card){
  const supplierMap=Object.fromEntries((suppliers||[]).map(s=>[s.id,s.name]));const rows=prices.map(p=>({name:p.quote_products.name,unit:p.quote_products.unit,price:Number(p.unit_price),supplier:supplierMap[p.supplier_id]}));const byProduct={};rows.forEach(r=>(byProduct[r.name]??=[]).push(r));cbox.innerHTML="<h3>Comparação de preços</h3>"+Object.entries(byProduct).map(([name,arr])=>{arr.sort((a,b)=>a.price-b.price);return '<div class="supplier-row"><span>'+esc(name)+'<br><span class="meta">'+arr.map(x=>esc(x.supplier)+": "+money(x.price)).join(" · ")+'</span></span><b class=best>'+money(arr[0].price)+'</b></div>';}).join("");
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-async function loadPublicQuote(){
+
+async function loadBatchPortal(){
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"portal-get",portal_key:portalKey})});
+ const data=await r.json();
+ if(!r.ok){message("batch-entry-message",data.error,true);$("batch-start").disabled=true;return;}
+ $("batch-entry-subtitle").textContent=data.quotes.length+" cotação(ões) aberta(s) disponível(is). Informe o nome da sua empresa para continuar.";
+ if(!data.quotes.length){message("batch-entry-message","Não há cotações abertas com produtos no momento.",true);$("batch-start").disabled=true;}
+}
+$("batch-entry-form").addEventListener("submit",async e=>{
+ e.preventDefault();const name=$("batch-company-name").value.trim();$("batch-start").disabled=true;message("batch-entry-message","Preparando todas as cotações...");
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"batch-start",portal_key:portalKey,company_name:name})});
+ const data=await r.json();$("batch-start").disabled=false;if(!r.ok)return message("batch-entry-message",data.error,true);
+ batchToken=data.token;history.replaceState(null,"",location.pathname+"?lote="+encodeURIComponent(batchToken));show("batch-view");await loadBatch();
+});
+async function loadBatch(){
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"batch-get",token:batchToken})});
+ const data=await r.json();if(!r.ok){$("batch-title").textContent="Acesso indisponível";return message("batch-message",data.error,true);}
+ $("batch-title").textContent="Cotações disponíveis";$("batch-subtitle").textContent="Empresa: "+data.company_name+". Preencha os preços de cada cotação e envie tudo ao final.";
+ $("batch-quotes").innerHTML=data.quotes.map(q=>'<section class="subpanel batch-quote" data-quote="'+q.id+'"><h2>'+esc(q.title)+'</h2><p class="meta">'+(q.deadline?"Prazo: "+new Date(q.deadline).toLocaleString("pt-BR"):"Sem prazo definido")+'</p>'+q.products.map(p=>{const old=data.quotes.find(x=>x.id===q.id).prices.find(x=>x.product_id===p.id);return '<div class="price-row" data-product="'+p.id+'"><div class="price-title">'+esc(p.name)+'</div><div class="price-detail">Quantidade: '+esc(p.quantity)+' '+esc(p.unit)+'</div><div class="price-inputs"><label>Preço unitário (R$)<input class="unit-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="'+(old?old.unit_price:"")+'"></label><label>Observação<input class="notes" maxlength="500" placeholder="Marca, prazo, condição..." value="'+esc(old?.notes||"")+'"></label></div></div>';}).join("")+'</section>').join("")||'<div class="empty">Não há cotações abertas com produtos no momento.</div>';
+}
+$("batch-send").onclick=async()=>{
+ const prices=[];document.querySelectorAll(".batch-quote").forEach(section=>section.querySelectorAll(".price-row").forEach(row=>{const v=row.querySelector(".unit-price").value;if(v!=="")prices.push({quote_id:section.dataset.quote,product_id:row.dataset.product,unit_price:v,notes:row.querySelector(".notes").value});}));
+ if(!prices.length)return message("batch-message","Informe pelo menos um preço.",true);
+ $("batch-send").disabled=true;message("batch-message","Enviando preços...");
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"batch-submit",token:batchToken,prices})});const data=await r.json();$("batch-send").disabled=false;message("batch-message",r.ok?data.message:data.error,!r.ok);
+};
+$("general-link").onclick=async()=>{
+ const {data:{session}}=await db.auth.getSession();if(!session)return message("general-link-message","Faça login novamente.",true);
+ const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"portal-link"})});const data=await r.json();if(!r.ok)return message("general-link-message",data.error,true);
+ const link=location.origin+location.pathname+"?portal="+encodeURIComponent(data.link_key);
+ try{await navigator.clipboard.writeText(link);message("general-link-message","Link geral copiado! Envie este endereço para todas as empresas.");alert("Link geral copiado!\n\n"+link);}catch{prompt("Copie o link geral:",link);}
+};
+\nasync function loadPublicQuote(){
  const r=await fetch(edgeUrl,{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({action:"public-get",quote_id:publicQuoteId})});
  const data=await r.json();
  if(!r.ok){$("public-quote-title").textContent="Cotação indisponível";message("entry-message",data.error,true);$("start-supplier").disabled=true;return;}
