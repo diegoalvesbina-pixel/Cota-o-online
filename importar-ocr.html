@@ -60,7 +60,10 @@ $("read").onclick=async()=>{
   }
   const seen=new Set();materials=materials.filter(m=>{const k=m.name.toLowerCase();if(seen.has(k))return false;seen.add(k);return true;});
   if(!materials.length)throw new Error("O OCR terminou, mas não identificou linhas de materiais. Tente um PDF mais nítido ou imagem em melhor resolução.");
-  $("preview-box").classList.remove("hidden");$("dest-box").classList.remove("hidden");render();loadEasyQuotes();status("read-status","Leitura concluída: "+pdf.numPages+" página(s), "+materials.length+" linha(s) identificada(s). Confira os dados.");
+  $("preview-box").classList.remove("hidden");$("dest-box").classList.remove("hidden");render();if(typeof loadEasyQuotes==="function")loadEasyQuotes();status("read-status","Leitura concluída: "+pdf.numPages+" página(s), "+materials.length+" linha(s) identificada(s). Confira os dados.");
  }catch(e){status("read-status","Falha na leitura: "+(e.message||"erro desconhecido")+". Se estiver no celular, tente novamente com internet estável.",true)}
  finally{btn.disabled=false}
-};>
+};
+</script>
+</body>
+</html>
