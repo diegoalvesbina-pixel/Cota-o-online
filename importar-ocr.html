@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#155e45"><title>Importar lista — Cotação Online</title><link rel="stylesheet" href="style.css"><style>
+.import-box{background:#fff;border:1px solid #e5ece8;border-radius:15px;padding:18px;margin:16px 0}.hint{font-size:13px;color:#738078;line-height:1.5}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}.toolbar button{flex:1}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px;border-bottom:1px solid #e5ece8;text-align:left}td input{min-width:75px;height:38px;margin:0}td .name{min-width:190px}.danger{background:#fff0ef;color:#a52b25}.status{font-size:13px;margin-top:10px;color:#176448}.hidden{display:none!important}
+</style></head><body><header class="top"><div class="brand"><span class="brand-mark">CO</span><div><strong>Importar lista de materiais</strong><small>Cotação Online + Cotação Fácil</small></div></div><a href="./" class="outline small" style="display:grid;place-items:center;text-decoration:none">Voltar</a></header>
+<main class="wrap"><div class="eyebrow">IMPORTAÇÃO DE PDF</div><h1>Adicionar materiais em lote</h1><p class="muted">Escolha o PDF. A leitura acontece no seu navegador. Confira e corrija os itens antes de substituir a lista da cotação escolhida.</p>
+<section class="import-box"><h2>1. Selecionar arquivo</h2><input id="pdf" type="file" accept="application/pdf"><p class="hint">O PDF não será armazenado no servidor. Se ele for escaneado como imagem, tentaremos reconhecer o texto por OCR (pode demorar um pouco).</p><button id="read" class="primary full">Ler PDF</button><p id="read-status" class="status"></p></section>
+<section id="preview-box" class="import-box hidden"><h2>2. Conferir materiais</h2><p class="hint">Confira nome, quantidade e unidade. Você pode editar os campos, remover linhas ou adicionar material.</p><div class="toolbar"><button id="add" class="outline">+ Adicionar linha</button><button id="select-all" class="outline">Selecionar todos</button></div><div class="table-wrap"><table><thead><tr><th>Incluir</th><th>Material</th><th>Quantidade</th><th>Unidade</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><p id="count" class="hint"></p></section>
+<section id="dest-box" class="import-box hidden"><h2>3. Escolher onde cadastrar</h2><label>Conta do Cotação Online<input id="email" type="email" placeholder="Seu e-mail"></label><label>Senha<input id="password" type="password" placeholder="Sua senha"></label><button id="login" class="outline full">Entrar no Cotação Online</button><p id="auth-status" class="status"></p>
+<label style="margin-top:18px">Cotação Online<select id="online-quote"><option value="">Entre para carregar suas cotações</option></select></label>
+<label>Cotação Fácil (neste navegador)<select id="easy-quote"><option value="">Nenhuma cotação encontrada</option></select></label>
+<p class="hint">A substituição remove os produtos e preços antigos somente da cotação selecionada. Fornecedores e outras cotações são preservados. No Cotação Fácil, a lista é local deste aparelho.</p>
+<label><input id="replace-online" type="checkbox" checked style="display:inline;width:auto;height:auto"> Substituir produtos da cotação Online selecionada</label>
+<label><input id="replace-easy" type="checkbox" checked style="display:inline;width:auto;height:auto"> Substituir produtos da cotação Fácil selecionada</label>
+<button id="import" class="primary full">Importar materiais selecionados</button><p id="import-status" class="status"></p></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+const SUPABASE_URL="https://ujhdvftvikbjhdhfrfqp.supabase.co",SUPABASE_KEY="sb_publishable_ps9gQ3IiW1fcSrcy0krHKQ_FOmoynk9";
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);const $=id=>document.getElementById(id);let materials=[],user=null;
+pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+function status(id,t,bad=false){$(id).textContent=t;$(id).style.color=bad?"#b42318":"#176448"}
+function parseLine(line){
+ let s=line.replace(/\s+/g," ").trim();if(!s)return null;
+ s=s.replace(/^\d{1,4}[.)\-\s]+/,"").trim();if(!s||s.length<2)return null;
+ let qty=1,unit="un";
+ const m=s.match(/\s+(\d+(?:[.,]\d+)?)\s*(kg|g|gramas?|l|litros?|ml|un(?:idade|idades)?|und|cx|caixa|saco|sc|pct|pacote|m|metro?s?)\s*$/i);
+ if(m){qty=Number(m[1].replace(",","."));unit=m[2].toLowerCase();s=s.slice(0,m.index).trim();}
+ return {name:s,quantity:qty||1,unit};
+}
+function render(){
+ $("rows").innerHTML=materials.map((m,i)=>'<tr><td><input type="checkbox" data-on="'+i+'" '+(m.on?"checked":"")+' style="width:20px;height:20px;margin:0"></td><td><input class="name" data-name="'+i+'" value="'+esc(m.name)+'"></td><td><input type="number" min="0.001" step="any" data-qty="'+i+'" value="'+m.quantity+'"></td><td><input data-unit="'+i+'" value="'+esc(m.unit)+'"></td><td><button class="danger small" data-del="'+i+'">X</button></td></tr>').join("");
+ $("rows").querySelectorAll("[data-on]").forEach(e=>e.onchange=()=>materials[+e.dataset.on].on=e.checked);
+ $("rows").querySelectorAll("[data-name]").forEach(e=>e.onchange=()=>materials[+e.dataset.name].name=e.value.trim());
+ $("rows").querySelectorAll("[data-qty]").forEach(e=>e.onchange=()=>materials[+e.dataset.qty].quantity=Number(e.value));
+ $("rows").querySelectorAll("[data-unit]").forEach(e=>e.onchange=()=>materials[+e.dataset.unit].unit=e.value.trim());
+ $("rows").querySelectorAll("[data-del]").forEach(e=>e.onclick=()=>{materials.splice(+e.dataset.del,1);render()});
+ $("count").textContent=materials.filter(x=>x.on).length+" material(is) selecionado(s) de "+materials.length+".";
+}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function ocrPage(page,p,total){
+ const viewport=page.getViewport({scale:1.6}),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+ canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:ctx,viewport}).promise;
+ status("read-status","Reconhecendo imagem da página "+p+" de "+total+"...");
+ const result=await Tesseract.recognize(canvas,"por",{logger:m=>{if(m.status==="recognizing text")status("read-status","OCR página "+p+"/"+total+": "+Math.round((m.progress||0)*100)+"%")}});
+ canvas.width=0;canvas.height=0;return result.data.text||"";
+}
+$("read").onclick=async()=>{
+ const f=$("pdf").files[0];if(!f)return status("read-status","Selecione um PDF primeiro.",true);
+ const btn=$("read");btn.disabled=true;materials=[];
+ try{
+  status("read-status","Abrindo PDF...");const data=new Uint8Array(await f.arrayBuffer());const pdf=await pdfjsLib.getDocument({data}).promise;let lines=[],textChars=0;
+  for(let p=1;p<=pdf.numPages;p++){
+   const page=await pdf.getPage(p),tc=await page.getTextContent(),items=tc.items.filter(x=>x.str.trim());
+   const pageText=items.map(x=>x.str).join(" ");textChars+=pageText.length;
+   if(items.length){let grouped=[];for(const it of items){let y=Math.round(it.transform[5]);let row=grouped.find(r=>Math.abs(r.y-y)<=3);if(!row)grouped.push(row={y,parts:[]});row.parts.push({x:it.transform[4],s:it.str});}grouped.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.parts.sort((a,b)=>a.x-b.x).map(x=>x.s).join(" ").replace(/\\s+/g," ").trim()));}
+  }
+  materials=lines.map(parseLine).filter(x=>x&&!/^(produto|descrição|material|quantidade|unidade|item|lista de)/i.test(x.name)).map(x=>({...x,on:true}));
+  if(!materials.length){
+   status("read-status","PDF sem texto selecionável. Iniciando reconhecimento das páginas...");
+   for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p);const txt=await ocrPage(page,p,pdf.numPages);materials.push(...txt.split(/\\r?\\n/).map(parseLine).filter(Boolean).map(x=>({...x,on:true})));}
+  }
+  const seen=new Set();materials=materials.filter(m=>{const k=m.name.toLowerCase();if(seen.has(k))return false;seen.add(k);return true;});
+  if(!materials.length)throw new Error("O OCR terminou, mas não identificou linhas de materiais. Tente um PDF mais nítido ou imagem em melhor resolução.");
+  $("preview-box").classList.remove("hidden");$("dest-box").classList.remove("hidden");render();loadEasyQuotes();status("read-status","Leitura concluída: "+pdf.numPages+" página(s), "+materials.length+" linha(s) identificada(s). Confira os dados.");
+ }catch(e){status("read-status","Falha na leitura: "+(e.message||"erro desconhecido")+". Se estiver no celular, tente novamente com internet estável.",true)}
+ finally{btn.disabled=false}
+};>
